@@ -210,13 +210,19 @@ def leer_serie_local(conexion, configuracion):
         SELECT fecha, valor
         FROM observaciones
         WHERE id_serie = ?
+          AND fecha >= ?
+          AND fecha <= ?
         ORDER BY fecha
     """
 
     datos = pd.read_sql_query(
         consulta,
         conexion,
-        params=[configuracion["codigo"]]
+        params=[
+            configuracion["codigo"],
+            configuracion["desde"],
+            FECHA_FINAL
+        ]
     )
 
     serie = datos.set_index("fecha")["valor"]
@@ -225,7 +231,6 @@ def leer_serie_local(conexion, configuracion):
         serie,
         configuracion
     )
-
 
 # ==================================================
 # 6. COMPARACIÓN DE OBSERVACIONES
