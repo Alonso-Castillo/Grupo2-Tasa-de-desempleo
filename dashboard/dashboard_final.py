@@ -1,6 +1,10 @@
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
 import pandas as pd
 
 
@@ -19,155 +23,144 @@ DASHBOARD.mkdir(exist_ok=True)
 # CARGA DE RESULTADOS
 # ============================================================
 
-metricas = pd.read_csv(RESULTADOS / "metricas_modelos.csv")
-predicciones = pd.read_csv(RESULTADOS / "predicciones_oos_modelos.csv")
-pronostico = pd.read_csv(RESULTADOS / "pronostico_desempleo_12m.csv")
+metricas = pd.read_csv(
+    RESULTADOS / "metricas_modelos.csv"
+)
 
+predicciones = pd.read_csv(
+    RESULTADOS / "predicciones_oos_modelos.csv"
+)
 
-print("\nCOLUMNAS DE metricas_modelos.csv")
-print(metricas.columns.tolist())
+pronostico = pd.read_csv(
+    RESULTADOS / "pronostico_desempleo_12m.csv"
+)
 
-print("\nCOLUMNAS DE predicciones_oos_modelos.csv")
-print(predicciones.columns.tolist())
-
-print("\nCOLUMNAS DE pronostico_desempleo_12m.csv")
-print(pronostico.columns.tolist())
+multihorizonte = pd.read_csv(
+    RESULTADOS / "metricas_multihorizonte.csv"
+)
 
 
 # ============================================================
 # PREPARACIÓN DE DATOS
 # ============================================================
 
-# -----------------------------
-# Predicciones fuera de muestra
-# -----------------------------
-
-fecha_col = predicciones.columns[0]
-
-predicciones[fecha_col] = pd.to_datetime(
-    predicciones[fecha_col],
+predicciones["mes"] = pd.to_datetime(
+    predicciones["mes"],
     format="%Y-%m",
-    errors="coerce"
+    errors="raise"
 )
 
-predicciones = predicciones.dropna(subset=[fecha_col])
+pronostico["mes"] = pd.to_datetime(
+    pronostico["mes"],
+    format="%Y-%m",
+    errors="raise"
+)
 
-columnas_modelos = [
-    c for c in predicciones.columns
-    if c != fecha_col
-]
+predicciones = predicciones.sort_values("mes")
+pronostico = pronostico.sort_values("mes")
+
+metricas = metricas.sort_values(
+    "RMSE_pp"
+).reset_index(drop=True)
+
+
+# Nombres de los modelos
 
 nombres_modelos = {
-    "observado": "Desempleo observado",
-    "benchmark_ingenuo": "Benchmark ingenuo",
-    "ARIMA_111": "ARIMA(1,1,1)",
-    "Ridge_mejorado": "Ridge α=500"
-}
-
-
-# -----------------------------
-# Métricas
-# -----------------------------
-
-modelo_col = metricas.columns[0]
-
-rmse_col = next(
-    c for c in metricas.columns
-    if "RMSE" in c.upper()
-)
-
-metricas["modelo_mostrar"] = metricas[modelo_col].replace({
+    "ARIMA(0,1,2)": "ARIMA(0,1,2)",
     "ARIMA(1,1,1)": "ARIMA(1,1,1)",
     "Benchmark ingenuo": "Benchmark ingenuo",
-    "Ridge mejorado con IMACEC lag 2": "Ridge α=500"
-})
+    "Ridge alpha 1, IMACEC lag 2": "Ridge α=1"
+}
 
-
-# -----------------------------
-# Pronóstico de 12 meses
-# -----------------------------
-
-fecha_pronostico = pronostico.columns[0]
-
-pronostico[fecha_pronostico] = pd.to_datetime(
-    pronostico[fecha_pronostico],
-    format="%Y-%m",
-    errors="coerce"
+metricas["modelo_mostrar"] = (
+    metricas["modelo"].replace(nombres_modelos)
 )
 
-pronostico = pronostico.dropna(subset=[fecha_pronostico])
 
-cols = pronostico.columns.tolist()
+# Resultados a doce meses
 
-forecast_col = next(
-    c for c in cols
-    if "pronost" in c.lower()
-    or "arima" in c.lower()
+metricas_12m = multihorizonte.loc[
+    multihorizonte["horizonte_meses"] == 12
+].sort_values("RMSE")
+
+mejor_12m = metricas_12m.iloc[0]
+
+ultimo = pronostico.iloc[-1]
+
+inicio_evaluacion = (
+    predicciones["mes"].min().strftime("%Y-%m")
 )
 
-lower_col = next(
-    (
-        c for c in cols
-        if "lower" in c.lower()
-        or "inferior" in c.lower()
-    ),
-    None
-)
-
-upper_col = next(
-    (
-        c for c in cols
-        if "upper" in c.lower()
-        or "superior" in c.lower()
-    ),
-    None
-)
-
-benchmark_col = next(
-    (
-        c for c in cols
-        if "benchmark" in c.lower()
-        or "ingenu" in c.lower()
-    ),
-    None
+fin_evaluacion = (
+    predicciones["mes"].max().strftime("%Y-%m")
 )
 
 
 # ============================================================
-# DASHBOARD
+# CREACIÓN DEL DASHBOARD
 # ============================================================
 
 fig = plt.figure(figsize=(16, 11))
 
 fig.suptitle(
-    "Monitor de Coyuntura y Proyección de la Tasa de Desempleo en Chile",
+    "Monitor de Coyuntura y Proyección "
+    "de la Tasa de Desempleo en Chile",
     fontsize=18,
     fontweight="bold"
 )
 
 
 # ============================================================
-# 1. EVALUACIÓN FUERA DE MUESTRA
+# 1. EVALUACIÓN FUERA DE MUESTRA A UN MES
 # ============================================================
 
 ax1 = fig.add_subplot(2, 2, 1)
 
-for columna in columnas_modelos:
+configuracion = [
+    ("observado", "Desempleo observado",
+     "black", "-", 2.2),
+
+    ("ARIMA_012", "ARIMA(0,1,2)",
+     "tab:blue", "-", 1.7),
+
+    ("ARIMA_111", "ARIMA(1,1,1)",
+     "tab:orange", "-.", 1.5),
+
+    ("benchmark_ingenuo", "Benchmark ingenuo",
+     "tab:green", "--", 1.5),
+
+    ("Ridge_mejorado", "Ridge α=1",
+     "tab:red", ":", 1.5)
+]
+
+for columna, etiqueta, color, estilo, ancho in configuracion:
+
     ax1.plot(
-        predicciones[fecha_col],
+        predicciones["mes"],
         predicciones[columna],
-        label=nombres_modelos.get(columna, columna),
-        linewidth=1.7
+        label=etiqueta,
+        color=color,
+        linestyle=estilo,
+        linewidth=ancho
     )
 
 ax1.set_title(
-    "Evaluación fuera de muestra",
+    "Evaluación fuera de muestra a un mes",
     fontsize=12,
     fontweight="bold"
 )
 
 ax1.set_ylabel("Tasa de desempleo (%)")
 ax1.set_xlabel("Mes")
+
+ax1.xaxis.set_major_locator(
+    mdates.MonthLocator(interval=6)
+)
+
+ax1.xaxis.set_major_formatter(
+    mdates.DateFormatter("%Y-%m")
+)
 
 ax1.grid(alpha=0.3)
 
@@ -178,18 +171,29 @@ ax1.legend(
 
 
 # ============================================================
-# 2. COMPARACIÓN DE RMSE
+# 2. COMPARACIÓN DE RMSE A UN MES
 # ============================================================
 
 ax2 = fig.add_subplot(2, 2, 2)
 
+colores = {
+    "ARIMA(0,1,2)": "tab:blue",
+    "ARIMA(1,1,1)": "tab:orange",
+    "Benchmark ingenuo": "tab:green",
+    "Ridge α=1": "tab:red"
+}
+
 bars = ax2.bar(
     metricas["modelo_mostrar"],
-    metricas[rmse_col]
+    metricas["RMSE_pp"],
+    color=[
+        colores.get(modelo, "gray")
+        for modelo in metricas["modelo_mostrar"]
+    ]
 )
 
 ax2.set_title(
-    "Error de pronóstico por modelo",
+    "Error de pronóstico a un mes",
     fontsize=12,
     fontweight="bold"
 )
@@ -207,49 +211,80 @@ ax2.grid(
     alpha=0.3
 )
 
-# Mostrar valor sobre cada barra
-for bar, valor in zip(bars, metricas[rmse_col]):
+ax2.set_ylim(
+    0,
+    metricas["RMSE_pp"].max() * 1.18
+)
+
+for bar, valor in zip(
+    bars,
+    metricas["RMSE_pp"]
+):
+
     ax2.text(
         bar.get_x() + bar.get_width() / 2,
         bar.get_height(),
         f"{valor:.3f}",
         ha="center",
         va="bottom",
-        fontsize=9
+        fontsize=10
     )
 
 
 # ============================================================
-# 3. PRONÓSTICO DE 12 MESES
+# 3. PROYECCIÓN A DOCE MESES
 # ============================================================
 
 ax3 = fig.add_subplot(2, 1, 2)
 
+fechas = pronostico["mes"]
+
+
+# Proyección principal: benchmark ingenuo
+
 ax3.plot(
-    pronostico[fecha_pronostico],
-    pronostico[forecast_col],
-    marker="o",
-    linewidth=2,
-    label="Pronóstico ARIMA(1,1,1)"
+    fechas,
+    pronostico["benchmark_ingenuo"],
+    color="tab:green",
+    linestyle="--",
+    linewidth=2.2,
+    label="Benchmark ingenuo (proyección principal)"
 )
 
-if benchmark_col:
-    ax3.plot(
-        pronostico[fecha_pronostico],
-        pronostico[benchmark_col],
-        linestyle="--",
-        linewidth=1.7,
-        label="Benchmark ingenuo"
-    )
 
-if lower_col and upper_col:
-    ax3.fill_between(
-        pronostico[fecha_pronostico],
-        pronostico[lower_col],
-        pronostico[upper_col],
-        alpha=0.2,
-        label="Intervalo de confianza 95%"
-    )
+# Intervalo predictivo del benchmark
+
+ax3.fill_between(
+    fechas,
+    pronostico["limite_inferior_benchmark_95"].to_numpy(),
+    pronostico["limite_superior_benchmark_95"].to_numpy(),
+    color="tab:green",
+    alpha=0.15,
+    label="Intervalo predictivo benchmark 95%"
+)
+
+
+# Proyección econométrica alternativa
+
+ax3.plot(
+    fechas,
+    pronostico["pronostico_ARIMA_012"],
+    color="tab:blue",
+    linewidth=2.2,
+    label="ARIMA(0,1,2) (alternativa)"
+)
+
+
+# Intervalo predictivo ARIMA
+
+ax3.fill_between(
+    fechas,
+    pronostico["limite_inferior_ARIMA_012_95"].to_numpy(),
+    pronostico["limite_superior_ARIMA_012_95"].to_numpy(),
+    color="tab:blue",
+    alpha=0.15,
+    label="Intervalo predictivo ARIMA 95%"
+)
 
 ax3.set_title(
     "Proyección de la tasa de desempleo a 12 meses",
@@ -260,6 +295,14 @@ ax3.set_title(
 ax3.set_ylabel("Tasa de desempleo (%)")
 ax3.set_xlabel("Mes")
 
+ax3.xaxis.set_major_locator(
+    mdates.MonthLocator(interval=2)
+)
+
+ax3.xaxis.set_major_formatter(
+    mdates.DateFormatter("%Y-%m")
+)
+
 ax3.grid(alpha=0.3)
 
 ax3.legend(
@@ -269,38 +312,110 @@ ax3.legend(
 
 
 # ============================================================
-# NOTA DE FUENTE
+# 4. NOTAS METODOLÓGICAS Y FUENTE
 # ============================================================
 
 fig.text(
     0.5,
-    0.015,
+    0.047,
     (
-        "Fuente: Banco Central de Chile. Elaboración propia. "
-        "Evaluación fuera de muestra: feb. 2022–ago. 2026."
+        f"Mejor modelo según RMSE a 12 meses: "
+        f"{mejor_12m['modelo']} "
+        f"(RMSE = {mejor_12m['RMSE']:.4f} pp.). "
+        f"Proyección final: "
+        f"benchmark {ultimo['benchmark_ingenuo']:.2f}% "
+        f"| ARIMA(0,1,2) "
+        f"{ultimo['pronostico_ARIMA_012']:.2f}%."
+    ),
+    ha="center",
+    fontsize=10,
+    fontweight="bold"
+)
+
+fig.text(
+    0.5,
+    0.027,
+    (
+        "Fuente: INE, vía Base de Datos Estadísticos "
+        "del Banco Central de Chile. "
+        "Elaboración propia | Grupo 2."
     ),
     ha="center",
     fontsize=9
 )
 
+fig.text(
+    0.5,
+    0.012,
+    (
+        f"Evaluación retrospectiva: "
+        f"{inicio_evaluacion} a {fin_evaluacion}. "
+        "No corresponde a una evaluación "
+        "estrictamente en tiempo real."
+    ),
+    ha="center",
+    fontsize=8
+)
+
 
 # ============================================================
-# GUARDAR DASHBOARD
+# 5. GUARDAR DASHBOARD
 # ============================================================
 
-plt.tight_layout(
-    rect=[0, 0.04, 1, 0.96]
+fig.tight_layout(
+    rect=[0, 0.07, 1, 0.95]
 )
 
 salida = DASHBOARD / "dashboard_final_desempleo.png"
 
-plt.savefig(
+fig.savefig(
     salida,
     dpi=180,
     bbox_inches="tight"
 )
 
-plt.close()
+plt.close(fig)
 
-print("\nDashboard final generado:")
-print(salida)
+
+# ============================================================
+# RESUMEN
+# ============================================================
+
+print("\nDASHBOARD FINAL GENERADO CORRECTAMENTE")
+
+print("Archivo:", salida)
+
+print(
+    "Período de evaluación:",
+    inicio_evaluacion,
+    "a",
+    fin_evaluacion
+)
+
+print(
+    "Pronósticos evaluados a un mes:",
+    len(predicciones)
+)
+
+print(
+    "Mejor modelo a un mes:",
+    metricas.iloc[0]["modelo"]
+)
+
+print(
+    "Mejor modelo a doce meses:",
+    mejor_12m["modelo"]
+)
+
+print(
+    "Proyección benchmark:",
+    f"{ultimo['benchmark_ingenuo']:.4f}%"
+)
+
+print(
+    "Proyección ARIMA(0,1,2):",
+    f"{ultimo['pronostico_ARIMA_012']:.4f}%"
+)
+
+print("\nNo se modificó la base SQLite.")
+print("No se reestimaron los modelos.")
