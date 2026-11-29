@@ -884,7 +884,9 @@ Las asociaciones entre indicadores económicos y desempleo no deben interpretars
 
 ## 19. Dashboard reproducible en Python
 
-El proyecto incorpora un monitor gráfico desarrollado en Python.
+El proyecto incorpora dos monitores gráficos desarrollados en Python mediante Matplotlib.
+
+### Monitor de coyuntura laboral
 
 ```bash
 python dashboard/dashboard_desempleo.py
@@ -894,35 +896,44 @@ El archivo se genera en:
 
 `dashboard/dashboard_desempleo.png`
 
-El dashboard utiliza información proveniente de SQLite y de los resultados de modelación.
+### Dashboard final de evaluación y proyección
 
-Su actualización debe mantener coherencia con:
+```bash
+python dashboard/dashboard_final.py
+```
 
-- La última observación de la variable objetivo.
-- La evaluación comparativa a un mes.
-- La evaluación multihorizonte.
-- El benchmark como referencia central a 12 meses.
+El archivo se genera en:
+
+`dashboard/dashboard_final_desempleo.png`
+
+El dashboard final incorpora:
+
+- Evaluación comparativa de los modelos a un mes.
+- Comparación del RMSE entre los modelos evaluados.
+- Proyección de la tasa de desempleo a 12 meses.
+- Benchmark ingenuo como referencia principal a 12 meses.
 - ARIMA(0,1,2) como alternativa econométrica.
-- Los intervalos de predicción correspondientes.
+- Intervalos de predicción del 95%.
 
-La adaptación del dashboard a los resultados actualizados forma parte de la consolidación final del proyecto.
+Ambos monitores se generan mediante código reproducible y utilizan información proveniente de SQLite o de los resultados de modelación del proyecto.
 
-## 20. Monitor en Power BI
+## 20. Visualización de resultados en Python
 
-El proyecto incluye un monitor de coyuntura desarrollado en Power BI.
+Las visualizaciones del proyecto se desarrollan íntegramente en Python mediante Matplotlib.
 
-Las visualizaciones consideran:
+Los gráficos generados se almacenan en la carpeta `graficos/` y consideran:
 
 - Evolución histórica del desempleo.
-- Indicadores macroeconómicos.
+- Variación interanual del desempleo.
+- Indicadores del mercado laboral.
+- Actividad económica e indicadores macroeconómicos.
+- Correlaciones y rezagos.
+- Diagnóstico econométrico.
 - Evaluación comparativa de modelos.
-- Pronóstico a 12 meses.
-- Benchmark de referencia.
-- Intervalos de predicción.
+- Evaluación multihorizonte.
+- Pronóstico a 12 meses e intervalos de predicción.
 
-La versión final debe utilizar los resultados actualizados de los scripts de Python.
-
-La sincronización de Power BI con las nuevas especificaciones y métricas se encuentra pendiente de validación final.
+Estas visualizaciones, junto con los dashboards desarrollados en Python, constituyen los recursos gráficos utilizados en el informe y la presentación final del proyecto.
 
 ## 21. Estructura del proyecto
 
@@ -944,7 +955,9 @@ Grupo2-Tasa-de-desempleo/
 |
 |-- dashboard/
 |   |-- dashboard_desempleo.py
-|   `-- dashboard_desempleo.png
+|   |-- dashboard_desempleo.png
+|   |-- dashboard_final.py
+|   `-- dashboard_final_desempleo.png
 |
 |-- extraccion/
 |   |-- buscar_series.py
@@ -1053,11 +1066,17 @@ python modelos/modelos_desempleo.py
 python modelos/diagnostico_arima_012.py
 ```
 
-Finalmente, ejecutar el monitor gráfico una vez actualizada su implementación:
+Finalmente, generar los dashboards del proyecto mediante:
 
 ```bash
 python dashboard/dashboard_desempleo.py
+python dashboard/dashboard_final.py
 ```
+
+El dashboard final de evaluación y proyección se almacena en:
+
+`dashboard/dashboard_final_desempleo.png`
+
 
 ### Reproducción de los resultados documentados
 
@@ -1089,7 +1108,7 @@ flowchart TD
     I --> J[Evaluacion multihorizonte]
     J --> K[Seleccion de referencia predictiva]
     K --> L[Pronostico a 12 meses]
-    L --> M[Dashboard Python y Power BI]
+    L --> M[Graficos y dashboards en Python]
     M --> N[Interpretacion economica]
 ```
 
